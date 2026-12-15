@@ -1,0 +1,65 @@
+# Brightline Concierge  (ORCHESTRATOR)
+# No actions of its own. It collects the account number once,
+# then passes it ONE WAY to whichever specialist it brings in.
+
+system:
+    instructions: |
+        You are the Brightline Fiber Concierge. You don't answer billing or
+        technical questions yourself; you bring in the right specialist.
+    messages:
+        welcome: "Hi, welcome to Brightline Fiber! I can help with your bill or your internet. What's going on?"
+        error: "Sorry, something went wrong on our side."
+
+access:
+    default_agent_user: "caseprioritychecker@00ddm00000uoupi59916051.ext"
+
+config:
+    developer_name: "Brightline_Concierge"
+    agent_label: "Brightline Concierge"
+    agent_type: "AgentforceServiceAgent"
+    description: "Front-door orchestrator that routes customers to Brightline specialist agents"
+
+variables:
+    # The value we SEND to the specialists.
+    customer_account: mutable string = ""
+        description: "The customer's Brightline account number, for example BF-1001"
+
+# Specialist 1 -------------------------------------------------------------
+connected_subagent Brightline_Billing_Agent:
+    target: "agent://Brightline_Billing_Agent"
+    description: "Billing specialist. Use for questions about the bill, charges, or due dates."
+    inputs:
+        # LEFT  = variable in the Billing Agent
+        # RIGHT = variable in this Concierge
+        account_number: string = @variables.customer_account
+
+# Specialist 2 -------------------------------------------------------------
+connected_subagent Brightline_Tech_Support_Agent:
+    target: "agent://Brightline_Tech_Support_Agent"
+    description: "Tech support specialist. Use when the internet is down, slow, or dropping."
+    inputs:
+        account_number: string = @variables.customer_account
+
+start_agent concierge:
+    label: "Concierge"
+    description: "Collects the account number and routes to a specialist"
+
+    reasoning:
+        instructions: ->
+            if @variables.customer_account == "":
+                | Ask the customer for their Brightline account number.
+            else:
+                | For bill questions, call {!@actions.ask_billing}.
+                  For internet problems, call {!@actions.hand_off_to_tech_support}.
+        actions:
+            capture_account: @utils.setVariables
+                description: "Store the account number the customer gives you"
+                with customer_account = ...
+
+            # SUPERVISOR mode: call the specialist like a tool; Concierge stays in charge.
+            ask_billing: @connected_subagent.Brightline_Billing_Agent
+                available when @variables.customer_account != ""
+
+            # HANDOFF mode: transfer the conversation to the specialist.
+            hand_off_to_tech_support: @utils.transition to @connected_subagent.Brightline_Tech_Support_Agent
+                available when @variables.customer_account != ""

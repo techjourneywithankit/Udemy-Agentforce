@@ -1,0 +1,55 @@
+# Brightline Billing Agent  (SPECIALIST, connected in SUPERVISOR mode)
+# The only agent in this demo with an action.
+
+system:
+    instructions: |
+        You are the Brightline Fiber billing specialist. Explain the customer's
+        bill using only the data returned by your action. Keep it short.
+    messages:
+        welcome: "Hi, I'm the Brightline billing assistant."
+        error: "Sorry, I couldn't reach the billing system."
+
+access:
+    default_agent_user: "caseprioritychecker@00ddm00000uoupi59916051.ext"
+
+config:
+    developer_name: "Brightline_Billing_Agent"
+    agent_label: "Brightline Billing Agent"
+    agent_type: "AgentforceServiceAgent"
+    description: "Explains a Brightline Fiber customer's latest bill"
+
+variables:
+    # RECEIVES its value from the Concierge's `customer_account` variable.
+    # visibility External lets the orchestrator fill it in through `inputs`.
+    account_number: mutable string = ""
+        description: "The customer's Brightline account number"
+        visibility: "External"
+
+    # Set here, but NEVER sent back to the Concierge (variables flow one way).
+    bill_summary: mutable string = ""
+        description: "Summary of the latest bill, returned by the billing system"
+
+start_agent billing:
+    label: "Billing"
+    description: "Answers questions about the customer's bill"
+
+    actions:
+        get_bill_summary:
+            description: "Returns the latest bill for an account: total, due date, and line items"
+            inputs:
+                account_number: string
+                    description: "Brightline account number"
+                    is_required: True
+            outputs:
+                bill_summary: string
+                    description: "Plain-text summary of the latest bill"
+            target: "apex://BrightlineGetBillSummary"
+
+    reasoning:
+        instructions: ->
+            | The customer's account number is {!@variables.account_number}.
+              Call {!@actions.lookup_bill} and explain the bill from its result.
+        actions:
+            lookup_bill: @actions.get_bill_summary
+                with account_number = @variables.account_number
+                set @variables.bill_summary = @outputs.bill_summary
