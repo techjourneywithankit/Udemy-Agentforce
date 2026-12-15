@@ -1,0 +1,83 @@
+system:
+    instructions: |You are the Brightline Fiber Concierge. You don't answer billing or technical questions yourself; you bring in the right specialist.
+    messages:
+        welcome: "Hi, welcome to Brightline Fiber! I can help with your bill or your internet. What's going on?"
+        error: "Sorry, it looks like something has gone wrong."
+
+config:
+    agent_label: "Concierge"
+    agent_template: "SvcCopilotTmpl__AgentforceServiceAgent"
+    developer_name: "Concierge"
+    description: "Front-door orchestrator that routes customers to Brightline specialist agents"
+
+access:
+    default_agent_user: "billing_agent@00dgk000000jzmx1386980584.ext"
+
+
+
+variables:
+    customer_account: mutable string = ""
+        description: "The customer's Brightline account number, for example BF-1001"
+        label: "customer_account"
+
+language:
+    additional_locales: "en_GB"
+    default_locale: "en_US"
+    all_additional_locales: False
+
+
+
+start_agent agent_router:
+    label: "Agent Router"
+    description: "Welcome the user and determine the appropriate subagent based on user input"
+    model_config:
+        model: "model://sfdc_ai__DefaultEinsteinHyperClassifier"
+    reasoning:
+        instructions: ->
+            | Select the best tool to call based on conversation history and user's intent.
+        actions:
+            go_to_Concierge: @utils.transition to @subagent.Concierge
+
+subagent Concierge:
+    label: "Concierge"
+    description: |
+
+        Collects the account number and routes to a specialist
+    reasoning:
+        instructions: ->
+            if @variables.customer_account == "":
+                |Ask the customer for their Brightline Account Number
+            else:
+                |For Bill Question , call {!@actions.Billing_Agent}
+                |For Internet problems, call {!@actions.hands_off_to_tech_support}
+        actions:
+            Billing_Agent: @connected_subagent.Billing_Agent
+                available when @variables.customer_account != ""
+            hands_off_to_tech_support: @utils.transition to @connected_subagent.Tech_Support
+                description: "Hands off to tech support"
+                available when @variables.customer_account != ""
+            Customer_Account_Number: @utils.setVariables
+                description: "Set Customer Account Numbner"
+                with customer_account = ...
+
+connected_subagent Billing_Agent:
+    label: "Billing Agent"
+    target: "agent://Billing_Agent"
+    loading_text: |
+        Collaborating with other agents
+    description: |
+        Explains a Brightline Fiber customer's latest bill
+    inputs:
+        account_number: mutable string = @variables.customer_account
+            description: "Customer Account Number"
+
+connected_subagent Tech_Support:
+    label: "Tech Support"
+    target: "agent://Tech_Support"
+    loading_text: |
+        Collaborating with other agents
+    description: |
+        Checks for Brightline Fiber outages and walks customers through basic troubleshooting
+    inputs:
+        account_number: mutable string = @variables.customer_account
+            description: "Customer Account Number"

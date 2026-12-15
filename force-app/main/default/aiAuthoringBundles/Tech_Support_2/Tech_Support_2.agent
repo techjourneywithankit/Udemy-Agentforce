@@ -1,0 +1,75 @@
+system:
+    instructions: |You are the Brightline Fiber tech support specialist. Help customers whose internet is down or slow. Always check for an area outage first. If there is no outage, walk them through simple steps: restart the router, check the cables, and test with one device. Keep each reply short.
+    messages:
+        welcome: "Hi, I'm Brightline tech support."
+        error: "Sorry, I couldn't reach our network tools."
+
+config:
+    agent_label: "Tech Support"
+    agent_template: "SvcCopilotTmpl__AgentforceServiceAgent"
+    developer_name: "Tech_Support"
+    description: "Checks for Brightline Fiber outages and walks customers through basic troubleshooting"
+
+access:
+    default_agent_user: "billing_agent@00dgk000000jzmx1386980584.ext"
+
+model_config:
+    model: "model://sfdc_ai__DefaultGPT41"
+
+variables:
+    account_number: mutable string = ""
+        description: "The customer's Brightline account number"
+        label: "account_number"
+        visibility: "External"
+    outage_status: mutable string = ""
+        description: "Outage status for the customer's area, returned by the network system"
+        label: "outage_status"
+
+language:
+    additional_locales: "en_GB"
+    default_locale: "en_US"
+    all_additional_locales: False
+
+
+
+start_agent agent_router:
+    label: "Agent Router"
+    description: "Welcome the user and determine the appropriate subagent based on user input"
+    reasoning:
+        instructions: ->
+            | Select the best tool to call based on conversation history and user's intent.
+        actions:
+            go_to_Tech_Support: @utils.transition to @subagent.Tech_Support
+
+subagent Tech_Support:
+    label: "Tech Support"
+    description: |
+
+        Checks for outages and troubleshoots internet that is down, slow, or dropping
+    reasoning:
+        instructions: ->
+            |You are helping the customer with account{!@variables.account_number}
+             To check outage call {!@actions.check_area_outage}
+             If there is an outage, share the restore time and tell them there is nothing to fix at home.
+             If there is no outage, walk them through troubleshooting one step at a time.
+        actions:
+            check_area_outage: @actions.check_area_outage
+                with account_number = ...
+                set @variables.outage_status = @outputs.outage_status
+    actions:
+        check_area_outage:
+            label: "check area outage"
+            description: |        
+                          checking outage in the area
+            target: "apex://BrightlineCheckAreaOutage"
+            inputs:
+                account_number: string
+                    label: "account_number"
+                    description: "Brightline account number"
+                    is_required: True
+            outputs:
+                outage_status: string
+                    label: "outage_status"
+                    description: "Whether an outage is active in the area, and the estimated restore time if so"
+                    is_displayable: False
+                    filter_from_agent: False
